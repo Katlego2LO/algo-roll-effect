@@ -1,0 +1,13 @@
+{
+  "input_video": "tests/test_video.mp4",
+  "output_video": "tests/output.mp4",
+  "algorithm": "bubble_sort",
+  "style": "scroll",
+  "overlay": {
+    "font_size": 20,
+    "color": "green",
+    "position": "right",
+    "speed": 50,
+    "opacity": 0.8
+  }
+}

@@ -1,0 +1,85 @@
+import cv2
+import numpy as np
+from moviepy.editor import VideoFileClip, VideoClip
+import json
+
+def load_config(config_path="src/config.json"):
+    with open(config_path, "r") as f:
+        return json.load(f)
+
+def get_pseudocode(algorithm):
+    algorithms = {
+        "bubble_sort": [
+            "BUBBLE SORT",
+            "-----------------",
+            "procedure bubbleSort(A)",
+            "  n = length(A)",
+            "  for i = 0 to n-1:",
+            "    for j = 0 to n-i-1:",
+            "      if A[j] > A[j+1]:",
+            "        swap(A[j], A[j+1])",
+            "      end if",
+            "    end for",
+            "  end for",
+            "end procedure",
+            "",
+            "Time:  O(n^2)",
+            "Space: O(1)",
+            "-----------------",
+        ]
+    }
+    return algorithms.get(algorithm, ["Algorithm not found"])
+
+def create_scrolling_overlay(video_clip, config):
+    pseudocode = get_pseudocode(config["algorithm"])
+    cfg = config["overlay"]
+    font_size = cfg["font_size"]
+    speed = cfg["speed"]
+    opacity = cfg["opacity"]
+
+    video_w, video_h = video_clip.size
+    duration = video_clip.duration
+
+    # Font settings
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    font_scale = font_size / 20
+    thickness = 1
+    line_height = int(font_size * 1.8)
+    padding = 10
+    overlay_w = 280
+
+    # Calculate total text height
+    total_text_h = len(pseudocode) * line_height
+
+    def make_frame(t):
+        # Get original video frame
+        frame = video_clip.get_frame(t)
+        frame = frame.astype(np.uint8).copy()
+
+        # Dark background for overlay
+        x_start = video_w - overlay_w - 10
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (x_start, 0), (video_w - 10, video_h), (0, 0, 0), -1)
+        frame = cv2.addWeighted(overlay, opacity, frame, 1 - opacity, 0)
+
+        # Scroll position
+        scroll_y = int(video_h - (t / duration) * (video_h + total_text_h) + total_text_h)
+
+        # Draw each line
+        for i, line in enumerate(pseudocode):
+            y = scroll_y + i * line_height
+            if -line_height < y < video_h + line_height:
+                cv2.putText(
+                    frame, line,
+                    (x_start + padding, y),
+                    font, font_scale,
+                    (0, 255, 0),  # green text
+                    thickness,
+                    cv2.LINE_AA
+                )
+
+        return frame
+
+    final = VideoClip(make_frame, duration=duration)
+    final = final.set_audio(video_clip.audio)
+    return final

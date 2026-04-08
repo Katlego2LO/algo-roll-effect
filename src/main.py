@@ -2,7 +2,12 @@ import sys
 import os
 import argparse
 from moviepy.editor import VideoFileClip
-from effects import create_scrolling_overlay, load_config
+from effects import (
+    create_scrolling_overlay,
+    create_dual_overlay,
+    create_fade_overlay,
+    load_config
+)
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Algo Roll Effect Tool")
@@ -12,6 +17,11 @@ def parse_args():
         "--algo", type=str,
         choices=["bubble_sort", "quick_sort", "binary_search", "neural_net"],
         help="Algorithm to display"
+    )
+    parser.add_argument(
+        "--algo2", type=str,
+        choices=["bubble_sort", "quick_sort", "binary_search", "neural_net"],
+        help="Second algorithm for dual mode"
     )
     parser.add_argument(
         "--speed", type=str,
@@ -28,6 +38,17 @@ def parse_args():
         choices=["green", "white", "cyan", "yellow", "red"],
         help="Text color"
     )
+    parser.add_argument(
+        "--color2", type=str,
+        choices=["green", "white", "cyan", "yellow", "red"],
+        help="Second text color for dual mode"
+    )
+    parser.add_argument(
+        "--mode", type=str,
+        choices=["scroll", "dual", "fade"],
+        default="scroll",
+        help="Effect mode"
+    )
     return parser.parse_args()
 
 def apply_speed(config, speed):
@@ -39,19 +60,22 @@ def main():
     args = parse_args()
     config = load_config("src/config.json")
 
-    # Override config with CLI args if provided
     if args.input:
         config["input_video"] = args.input
     if args.output:
         config["output_video"] = args.output
     if args.algo:
         config["algorithm"] = args.algo
+    if args.algo2:
+        config["algorithm2"] = args.algo2
     if args.speed:
         config = apply_speed(config, args.speed)
     if args.position:
         config["overlay"]["position"] = args.position
     if args.color:
         config["overlay"]["color"] = args.color
+    if args.color2:
+        config["overlay"]["color2"] = args.color2
 
     input_path = config["input_video"]
     output_path = config["output_video"]
@@ -60,17 +84,23 @@ def main():
         print(f"ERROR: Input video not found at '{input_path}'")
         sys.exit(1)
 
-    print(f"Loading video: {input_path}")
-    print(f"Algorithm: {config['algorithm']}")
-    print(f"Speed: {config['overlay']['speed']}")
-    print(f"Position: {config['overlay']['position']}")
+    print(f"Loading video:  {input_path}")
+    print(f"Mode:           {args.mode}")
+    print(f"Algorithm:      {config['algorithm']}")
 
     video = VideoFileClip(input_path)
 
-    print("Applying scrolling pseudocode overlay...")
-    final_video = create_scrolling_overlay(video, config)
+    print("Applying overlay...")
 
-    print(f"Rendering output to: {output_path}")
+    if args.mode == "dual":
+        print(f"Algorithm 2:    {config.get('algorithm2', 'neural_net')}")
+        final_video = create_dual_overlay(video, config)
+    elif args.mode == "fade":
+        final_video = create_fade_overlay(video, config)
+    else:
+        final_video = create_scrolling_overlay(video, config)
+
+    print(f"Rendering to:   {output_path}")
     final_video.write_videofile(
         output_path,
         fps=video.fps,

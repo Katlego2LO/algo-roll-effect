@@ -93,6 +93,15 @@ def get_pseudocode(algorithm):
         ],
     }
     return algorithms.get(algorithm, ["Algorithm not found"])
+def get_color(color_name):
+    colors = {
+        "green":  (0, 255, 0),
+        "white":  (255, 255, 255),
+        "cyan":   (255, 255, 0),
+        "yellow": (0, 255, 255),
+        "red":    (0, 0, 255),
+    }
+    return colors.get(color_name, (0, 255, 0))
 
 def create_scrolling_overlay(video_clip, config):
     pseudocode = get_pseudocode(config["algorithm"])
@@ -100,6 +109,7 @@ def create_scrolling_overlay(video_clip, config):
     font_size = cfg["font_size"]
     speed = cfg["speed"]
     opacity = cfg["opacity"]
+    position = cfg.get("position", "right")
 
     video_w, video_h = video_clip.size
     duration = video_clip.duration
@@ -110,24 +120,34 @@ def create_scrolling_overlay(video_clip, config):
     thickness = 1
     line_height = int(font_size * 1.8)
     padding = 10
-    overlay_w = 280
+    overlay_w = 300
 
     # Calculate total text height
     total_text_h = len(pseudocode) * line_height
 
+    # Position left or right
+    if position == "right":
+        x_start = video_w - overlay_w - 10
+    else:
+        x_start = 10
+
     def make_frame(t):
-        # Get original video frame
         frame = video_clip.get_frame(t)
         frame = frame.astype(np.uint8).copy()
 
-        # Dark background for overlay
-        x_start = video_w - overlay_w - 10
+        # Dark background
         overlay = frame.copy()
-        cv2.rectangle(overlay, (x_start, 0), (video_w - 10, video_h), (0, 0, 0), -1)
+        cv2.rectangle(
+            overlay,
+            (x_start, 0),
+            (x_start + overlay_w, video_h),
+            (0, 0, 0), -1
+        )
         frame = cv2.addWeighted(overlay, opacity, frame, 1 - opacity, 0)
 
-        # Scroll position
-        scroll_y = int(video_h - (t / duration) * (video_h + total_text_h) + total_text_h)
+        # Scroll speed control
+        scroll_range = video_h + total_text_h
+        scroll_y = int(video_h - (t / duration) * scroll_range * (speed / 50))
 
         # Draw each line
         for i, line in enumerate(pseudocode):
@@ -137,7 +157,7 @@ def create_scrolling_overlay(video_clip, config):
                     frame, line,
                     (x_start + padding, y),
                     font, font_scale,
-                    (0, 255, 0),  # green text
+                    get_color(cfg.get("color", "green")),
                     thickness,
                     cv2.LINE_AA
                 )

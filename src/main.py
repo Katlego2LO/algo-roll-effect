@@ -23,6 +23,11 @@ def parse_args():
         choices=["left", "right"],
         help="Overlay position"
     )
+    parser.add_argument(
+        "--color", type=str,
+        choices=["green", "white", "cyan", "yellow", "red"],
+        help="Text color"
+    )
     return parser.parse_args()
 
 def apply_speed(config, speed):
@@ -45,6 +50,8 @@ def main():
         config = apply_speed(config, args.speed)
     if args.position:
         config["overlay"]["position"] = args.position
+    if args.color:
+        config["overlay"]["color"] = args.color
 
     input_path = config["input_video"]
     output_path = config["output_video"]

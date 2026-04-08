@@ -2,6 +2,7 @@ import cv2
 import numpy as np
 from moviepy.editor import VideoFileClip, VideoClip
 import json
+import librosa
 
 
 def load_config(config_path="src/config.json"):
@@ -9,7 +10,10 @@ def load_config(config_path="src/config.json"):
         return json.load(f)
 
 
-def get_pseudocode(algorithm):
+def get_pseudocode(algorithm, custom_text=None):
+    if custom_text:
+        return custom_text.split("\\n")
+
     algorithms = {
         "bubble_sort": [
             "BUBBLE SORT",
@@ -108,8 +112,22 @@ def get_color(color_name):
     return colors.get(color_name, (0, 255, 0))
 
 
-def create_scrolling_overlay(video_clip, config):
-    pseudocode = get_pseudocode(config["algorithm"])
+def get_beat_flashes(audio_path, duration):
+    try:
+        y, sr = librosa.load(audio_path, duration=duration)
+        tempo, beat_frames = librosa.beat.beat_track(y=y, sr=sr)
+        beat_times = librosa.frames_to_time(beat_frames, sr=sr)
+        return set(round(float(t), 2) for t in beat_times)
+    except Exception:
+        return set()
+
+
+def is_near_beat(t, beat_times, threshold=0.1):
+    return any(abs(t - b) < threshold for b in beat_times)
+
+
+def create_scrolling_overlay(video_clip, config, beat_times=None, custom_text=None):
+    pseudocode = get_pseudocode(config["algorithm"], custom_text)
     cfg = config["overlay"]
     font_size = cfg["font_size"]
     speed = cfg["speed"]
@@ -137,12 +155,17 @@ def create_scrolling_overlay(video_clip, config):
         frame = video_clip.get_frame(t)
         frame = frame.astype(np.uint8).copy()
 
+        # Beat flash effect
+        on_beat = beat_times and is_near_beat(t, beat_times)
+        bg_color = (0, 40, 0) if on_beat else (0, 0, 0)
+        text_color = (0, 255, 0) if on_beat else get_color(cfg.get("color", "green"))
+
         overlay = frame.copy()
         cv2.rectangle(
             overlay,
             (x_start, 0),
             (x_start + overlay_w, video_h),
-            (0, 0, 0), -1
+            bg_color, -1
         )
         frame = cv2.addWeighted(overlay, opacity, frame, 1 - opacity, 0)
 
@@ -156,7 +179,7 @@ def create_scrolling_overlay(video_clip, config):
                     frame, line,
                     (x_start + padding, y),
                     font, font_scale,
-                    get_color(cfg.get("color", "green")),
+                    text_color,
                     thickness,
                     cv2.LINE_AA
                 )
@@ -168,7 +191,7 @@ def create_scrolling_overlay(video_clip, config):
     return final
 
 
-def create_fade_overlay(video_clip, config):
+def create_fade_overlay(video_clip, config, beat_times=None, custom_text=None):
     cfg = config["overlay"]
     font_size = cfg["font_size"]
     speed = cfg["speed"]
@@ -184,7 +207,7 @@ def create_fade_overlay(video_clip, config):
     padding = 10
     overlay_w = 300
 
-    pseudocode = get_pseudocode(config["algorithm"])
+    pseudocode = get_pseudocode(config["algorithm"], custom_text)
     total_text_h = len(pseudocode) * line_height
 
     if position == "right":
@@ -205,13 +228,15 @@ def create_fade_overlay(video_clip, config):
         frame = frame.astype(np.uint8).copy()
 
         current_opacity = get_opacity(t)
+        on_beat = beat_times and is_near_beat(t, beat_times)
+        bg_color = (0, 40, 0) if on_beat else (0, 0, 0)
 
         overlay = frame.copy()
         cv2.rectangle(
             overlay,
             (x_start, 0),
             (x_start + overlay_w, video_h),
-            (0, 0, 0), -1
+            bg_color, -1
         )
         frame = cv2.addWeighted(
             overlay, current_opacity * 0.8,
@@ -241,7 +266,7 @@ def create_fade_overlay(video_clip, config):
     return final
 
 
-def create_dual_overlay(video_clip, config):
+def create_dual_overlay(video_clip, config, beat_times=None, custom_text=None):
     cfg = config["overlay"]
     font_size = cfg["font_size"]
     opacity = cfg["opacity"]
@@ -257,7 +282,7 @@ def create_dual_overlay(video_clip, config):
     padding = 10
     overlay_w = 300
 
-    left_code = get_pseudocode(config.get("algorithm", "bubble_sort"))
+    left_code = get_pseudocode(config.get("algorithm", "bubble_sort"), custom_text)
     right_code = get_pseudocode(config.get("algorithm2", "neural_net"))
 
     left_total_h = len(left_code) * line_height
@@ -270,9 +295,12 @@ def create_dual_overlay(video_clip, config):
         frame = video_clip.get_frame(t)
         frame = frame.astype(np.uint8).copy()
 
+        on_beat = beat_times and is_near_beat(t, beat_times)
+        bg_color = (0, 40, 0) if on_beat else (0, 0, 0)
+
         overlay = frame.copy()
-        cv2.rectangle(overlay, (x_left, 0), (x_left + overlay_w, video_h), (0, 0, 0), -1)
-        cv2.rectangle(overlay, (x_right, 0), (x_right + overlay_w, video_h), (0, 0, 0), -1)
+        cv2.rectangle(overlay, (x_left, 0), (x_left + overlay_w, video_h), bg_color, -1)
+        cv2.rectangle(overlay, (x_right, 0), (x_right + overlay_w, video_h), bg_color, -1)
         frame = cv2.addWeighted(overlay, opacity, frame, 1 - opacity, 0)
 
         scroll_left = int(video_h - (t / duration) * (video_h + left_total_h) * (speed / 50))

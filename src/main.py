@@ -6,13 +6,17 @@ from effects import (
     create_scrolling_overlay,
     create_dual_overlay,
     create_fade_overlay,
+    get_beat_flashes,
     load_config
 )
 
+
 def parse_args():
-    parser = argparse.ArgumentParser(description="Algo Roll Effect Tool")
-    parser.add_argument("--input", type=str, help="Path to input video")
-    parser.add_argument("--output", type=str, help="Path to output video")
+    parser = argparse.ArgumentParser(
+        description="Algo Roll Effect — overlay algorithm pseudocode on any video"
+    )
+    parser.add_argument("--input",    type=str, help="Path to input video")
+    parser.add_argument("--output",   type=str, help="Path to output video")
     parser.add_argument(
         "--algo", type=str,
         choices=["bubble_sort", "quick_sort", "binary_search", "neural_net"],
@@ -49,12 +53,22 @@ def parse_args():
         default="scroll",
         help="Effect mode"
     )
+    parser.add_argument(
+        "--beat-sync", action="store_true",
+        help="Sync overlay flash to audio beats"
+    )
+    parser.add_argument(
+        "--custom-text", type=str,
+        help="Custom text to scroll (use \\n to separate lines)"
+    )
     return parser.parse_args()
+
 
 def apply_speed(config, speed):
     speeds = {"slow": 30, "medium": 50, "fast": 80}
     config["overlay"]["speed"] = speeds.get(speed, 50)
     return config
+
 
 def main():
     args = parse_args()
@@ -77,30 +91,41 @@ def main():
     if args.color2:
         config["overlay"]["color2"] = args.color2
 
-    input_path = config["input_video"]
+    input_path  = config["input_video"]
     output_path = config["output_video"]
 
     if not os.path.exists(input_path):
         print(f"ERROR: Input video not found at '{input_path}'")
         sys.exit(1)
 
-    print(f"Loading video:  {input_path}")
-    print(f"Mode:           {args.mode}")
-    print(f"Algorithm:      {config['algorithm']}")
+    print(f"Loading video:   {input_path}")
+    print(f"Mode:            {args.mode}")
+    print(f"Algorithm:       {config['algorithm']}")
+    print(f"Beat sync:       {args.beat_sync}")
+    print(f"Custom text:     {bool(args.custom_text)}")
 
     video = VideoFileClip(input_path)
+
+    # Beat sync
+    beat_times = None
+    if args.beat_sync:
+        print("Analysing audio beats...")
+        beat_times = get_beat_flashes(input_path, video.duration)
+        print(f"Found {len(beat_times)} beats")
+
+    custom_text = args.custom_text if args.custom_text else None
 
     print("Applying overlay...")
 
     if args.mode == "dual":
-        print(f"Algorithm 2:    {config.get('algorithm2', 'neural_net')}")
-        final_video = create_dual_overlay(video, config)
+        print(f"Algorithm 2:     {config.get('algorithm2', 'neural_net')}")
+        final_video = create_dual_overlay(video, config, beat_times, custom_text)
     elif args.mode == "fade":
-        final_video = create_fade_overlay(video, config)
+        final_video = create_fade_overlay(video, config, beat_times, custom_text)
     else:
-        final_video = create_scrolling_overlay(video, config)
+        final_video = create_scrolling_overlay(video, config, beat_times, custom_text)
 
-    print(f"Rendering to:   {output_path}")
+    print(f"Rendering to:    {output_path}")
     final_video.write_videofile(
         output_path,
         fps=video.fps,
@@ -109,6 +134,7 @@ def main():
     )
 
     print("Done! Check", output_path)
+
 
 if __name__ == "__main__":
     main()
